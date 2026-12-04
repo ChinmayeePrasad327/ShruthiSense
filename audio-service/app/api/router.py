@@ -1,29 +1,22 @@
+
 from fastapi import APIRouter
 
-from app.api.routes.projects import (
-    router as project_router
-)
-
-from app.api.routes.recordings import (
-    router as recording_router
-)
+from app.api.routes.projects import router as project_router
+from app.api.routes.recordings import router as recording_router
 
 
 api_router = APIRouter()
 
 
-@api_router.get(
-    "/",
-    tags=["General"]
-)
+@api_router.get("/")
 def api_information():
 
     return {
         "application": "ShrutiSense",
         "api_version": "v1",
         "description": (
-            "Carnatic music intelligence "
-            "and audio processing API"
+            "Carnatic Music Intelligence "
+            "and Audio Analysis API"
         )
     }
 
