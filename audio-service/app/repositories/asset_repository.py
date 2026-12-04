@@ -1,60 +1,110 @@
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import select, func
 
-from app.models import (
+from app.repositories.base_repository import BaseRepository
+
+from app.models.entities import (
     Analysis,
     AudioStem,
     StudioExport
 )
 
-from app.repositories.base_repository import (
-    BaseRepository
-)
 
+# =============================================
+# BASE RECORDING ASSET REPOSITORY
+# =============================================
 
-class RecordingAssetRepository(
-    BaseRepository
-):
+class RecordingAssetRepository(BaseRepository):
+
+    # =========================================
+    # LIST ASSETS BY RECORDING
+    # =========================================
 
     def list_by_recording(
         self,
-        recording_id: str
+        recording_id: str,
+        offset: int = 0,
+        limit: int | None = None
     ):
+
+        if offset < 0:
+
+            raise ValueError(
+                "Offset cannot be negative."
+            )
+
+        if limit is not None and not 1 <= limit <= 100:
+
+            raise ValueError(
+                "Limit must be between 1 and 100."
+            )
 
         statement = (
             select(self.model)
             .where(
-                self.model.recording_id
-                == recording_id
+                self.model.recording_id == recording_id
             )
             .order_by(
                 self.model.created_at.desc(),
                 self.model.id.desc()
             )
+            .offset(offset)
         )
+
+        if limit is not None:
+
+            statement = statement.limit(limit)
 
         return list(
             self.db.scalars(statement).all()
         )
 
+    # =========================================
+    # COUNT ASSETS BY RECORDING
+    # =========================================
 
-class AnalysisRepository(
-    RecordingAssetRepository
-):
+    def count_by_recording(
+        self,
+        recording_id: str
+    ):
 
-    def __init__(self, db: Session):
+        statement = (
+            select(func.count())
+            .select_from(self.model)
+            .where(
+                self.model.recording_id == recording_id
+            )
+        )
 
-        super().__init__(db, Analysis)
+        return self.db.scalar(statement) or 0
 
 
-class StemRepository(
-    RecordingAssetRepository
-):
+# =============================================
+# ANALYSIS REPOSITORY
+# =============================================
 
-    def __init__(self, db: Session):
+class AnalysisRepository(RecordingAssetRepository):
 
-        super().__init__(db, AudioStem)
+    def __init__(self, db):
+
+        super().__init__(
+            db=db,
+            model=Analysis
+        )
+
+
+# =============================================
+# AUDIO STEM REPOSITORY
+# =============================================
+
+class StemRepository(RecordingAssetRepository):
+
+    def __init__(self, db):
+
+        super().__init__(
+            db=db,
+            model=AudioStem
+        )
 
     def get_by_separation(
         self,
@@ -65,11 +115,13 @@ class StemRepository(
         statement = (
             select(AudioStem)
             .where(
-                AudioStem.recording_id
-                == recording_id,
-
+                AudioStem.recording_id == recording_id,
                 AudioStem.separation_job_id
                 == separation_job_id
+            )
+            .order_by(
+                AudioStem.created_at.desc(),
+                AudioStem.id.desc()
             )
         )
 
@@ -78,10 +130,15 @@ class StemRepository(
         )
 
 
-class ExportRepository(
-    RecordingAssetRepository
-):
+# =============================================
+# STUDIO EXPORT REPOSITORY
+# =============================================
 
-    def __init__(self, db: Session):
+class ExportRepository(RecordingAssetRepository):
 
-        super().__init__(db, StudioExport)
+    def __init__(self, db):
+
+        super().__init__(
+            db=db,
+            model=StudioExport
+        )
