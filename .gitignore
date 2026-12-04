@@ -1,0 +1,86 @@
+
+# Python environments
+.venv/
+.venv-*/
+venv/
+env/
+
+# Python generated files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Research datasets
+/datasets/raw/
+/datasets/processed/
+
+# Trained machine learning artifacts
+/models/*
+!/models/README.md
+!/models/.gitkeep
+
+# Generated audio and application storage
+/storage/
+/audio-service/samples/
+
+# Large binary files
+*.wav
+*.mp3
+*.mp4
+*.flac
+*.m4a
+*.ogg
+*.zip
+*.tar
+*.gz
+*.joblib
+*.pkl
+*.pt
+*.pth
+*.onnx
+*.npy
+*.npz
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+
+# Notebook checkpoints
+.ipynb_checkpoints/
+
+# Frontend
+node_modules/
+dist/
+build/
+.next/
+.vite/
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs and temporary files
+*.log
+*.tmp
+temp/
+tmp/
+
+# Local working documentation
+/docs/EXPERIMENTS.md

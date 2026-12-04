@@ -1,0 +1,39 @@
+
+# ==========================================
+# ShrutiSense - Main Python Environment
+# Python 3.12
+# ==========================================
+
+# Digital Signal Processing
+numpy==2.5.5
+scipy==1.18.1
+librosa==1.0.1
+soundfile==0.14.0
+imageio-ffmpeg==0.8.2
+numba==0.68.1
+
+# Machine Learning
+scikit-learn==1.9.1
+joblib==1.6.0
+pandas==3.1.2
+
+# Research and Dataset Management
+mirdata==1.0.0
+matplotlib==3.11.2
+tqdm==4.70.1
+jupyter==1.1.1
+
+# REST API and Backend
+fastapi==0.165.1
+uvicorn[standard]==0.55.0
+python-multipart==0.0.34
+pydantic==2.14.4
+pydantic-settings==2.16.4
+python-dotenv==1.2.4
+
+# Database and ORM
+SQLAlchemy==2.1.9
+alembic==1.20.1
+
+# API Testing
+httpx==0.29.0
