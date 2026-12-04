@@ -9,6 +9,7 @@ from typing import BinaryIO
 import numpy as np
 
 from app.core.audio_loader import load_audio
+from app.core.media_metadata import extract_media_metadata
 
 from app.db.unit_of_work import UnitOfWork
 
@@ -27,29 +28,32 @@ class RecordingService:
         "accompanied"
     }
 
+    # =============================================
+    # CONSTRUCTOR
+    # =============================================
+
     def __init__(
         self,
         storage_service=None,
         uow_factory=None,
-        audio_loader=None
+        audio_loader=None,
+        metadata_extractor=None
     ):
 
         self.storage = (
-            storage_service
-            if storage_service is not None
-            else StorageService()
+            storage_service or StorageService()
         )
 
         self.uow_factory = (
-            uow_factory
-            if uow_factory is not None
-            else UnitOfWork
+            uow_factory or UnitOfWork
         )
 
         self.audio_loader = (
-            audio_loader
-            if audio_loader is not None
-            else load_audio
+            audio_loader or load_audio
+        )
+
+        self.metadata_extractor = (
+            metadata_extractor or extract_media_metadata
         )
 
     # =============================================
@@ -76,7 +80,11 @@ class RecordingService:
 
             uow.projects.require(project_id)
 
+        # Generate a unique recording identifier.
+
         recording_id = uuid.uuid4().hex
+
+        # Store the original uploaded media.
 
         stored = self.storage.save_upload(
             file=file,
@@ -86,7 +94,26 @@ class RecordingService:
 
         try:
 
-            # Validate actual audio content.
+            # =====================================
+            # EXTRACT ORIGINAL MEDIA METADATA
+            # =====================================
+
+            try:
+
+                metadata = self.metadata_extractor(
+                    stored["file_path"]
+                )
+
+            except ValueError as exc:
+
+                raise ValueError(
+                    "The uploaded file does not contain "
+                    "valid audio stream metadata."
+                ) from exc
+
+            # =====================================
+            # DECODE AND VALIDATE AUDIO CONTENT
+            # =====================================
 
             try:
 
@@ -118,8 +145,12 @@ class RecordingService:
                     "Invalid audio content."
                 )
 
-            # Revalidate project because it could
-            # have been deleted during decoding.
+            # =====================================
+            # DATABASE PERSISTENCE
+            # =====================================
+
+            # Revalidate the project because it could
+            # have been deleted during audio decoding.
 
             with self.uow_factory() as uow:
 
@@ -132,7 +163,15 @@ class RecordingService:
                         original_filename=original_filename,
                         original_path=stored["file_path"],
                         recording_mode=recording_mode,
+
+                        # Duration of decoded waveform.
                         duration=duration,
+
+                        # Original media properties.
+                        sample_rate=metadata["sample_rate"],
+                        channels=metadata["channels"],
+
+                        # Original uploaded file size.
                         size_bytes=stored["size_bytes"]
                     )
                 )
@@ -146,6 +185,10 @@ class RecordingService:
         except Exception:
 
             # Compensating filesystem operation.
+            #
+            # If metadata extraction, audio decoding,
+            # validation or database persistence fails,
+            # remove the newly uploaded file.
 
             try:
 
