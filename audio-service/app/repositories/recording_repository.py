@@ -1,5 +1,5 @@
 
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
 from app.models import Recording
@@ -72,3 +72,17 @@ class RecordingRepository(
         return list(
             self.db.scalars(statement).all()
         )
+    def count_by_project(
+    self,
+    project_id: str
+) -> int:
+
+        statement = (
+        select(func.count())
+        .select_from(Recording)
+        .where(
+            Recording.project_id == project_id
+        )
+    )
+
+        return self.db.scalar(statement) or 0

@@ -1,8 +1,11 @@
-
 from fastapi import APIRouter
 
 from app.api.routes.projects import (
     router as project_router
+)
+
+from app.api.routes.recordings import (
+    router as recording_router
 )
 
 
@@ -26,3 +29,5 @@ def api_information():
 
 
 api_router.include_router(project_router)
+
+api_router.include_router(recording_router)

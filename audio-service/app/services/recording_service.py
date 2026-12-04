@@ -1,0 +1,267 @@
+
+import logging
+import math
+import uuid
+
+from pathlib import Path
+from typing import BinaryIO
+
+import numpy as np
+
+from app.core.audio_loader import load_audio
+
+from app.db.unit_of_work import UnitOfWork
+
+from app.schemas.recording import RecordingResponse
+
+from app.services.storage_service import StorageService
+
+
+logger = logging.getLogger(__name__)
+
+
+class RecordingService:
+
+    SUPPORTED_MODES = {
+        "solo",
+        "accompanied"
+    }
+
+    def __init__(
+        self,
+        storage_service=None,
+        uow_factory=None,
+        audio_loader=None
+    ):
+
+        self.storage = (
+            storage_service
+            if storage_service is not None
+            else StorageService()
+        )
+
+        self.uow_factory = (
+            uow_factory
+            if uow_factory is not None
+            else UnitOfWork
+        )
+
+        self.audio_loader = (
+            audio_loader
+            if audio_loader is not None
+            else load_audio
+        )
+
+    # =============================================
+    # CREATE RECORDING
+    # =============================================
+
+    def create_recording(
+        self,
+        project_id: str,
+        file: BinaryIO,
+        original_filename: str,
+        recording_mode: str = "solo"
+    ):
+
+        if recording_mode not in self.SUPPORTED_MODES:
+
+            raise ValueError(
+                "Invalid recording mode."
+            )
+
+        # Validate project before writing files.
+
+        with self.uow_factory() as uow:
+
+            uow.projects.require(project_id)
+
+        recording_id = uuid.uuid4().hex
+
+        stored = self.storage.save_upload(
+            file=file,
+            original_filename=original_filename,
+            storage_id=recording_id
+        )
+
+        try:
+
+            # Validate actual audio content.
+
+            try:
+
+                audio = self.audio_loader(
+                    stored["file_path"]
+                )
+
+            except (RuntimeError, ValueError) as exc:
+
+                raise ValueError(
+                    "The uploaded file does not contain "
+                    "valid decodable audio."
+                ) from exc
+
+            duration = float(
+                audio["duration"]
+            )
+
+            waveform = audio["waveform"]
+
+            if (
+                not math.isfinite(duration)
+                or duration <= 0
+                or len(waveform) == 0
+                or not np.all(np.isfinite(waveform))
+            ):
+
+                raise ValueError(
+                    "Invalid audio content."
+                )
+
+            # Revalidate project because it could
+            # have been deleted during decoding.
+
+            with self.uow_factory() as uow:
+
+                uow.projects.require(project_id)
+
+                recording = (
+                    uow.recordings.create_recording(
+                        id=recording_id,
+                        project_id=project_id,
+                        original_filename=original_filename,
+                        original_path=stored["file_path"],
+                        recording_mode=recording_mode,
+                        duration=duration,
+                        size_bytes=stored["size_bytes"]
+                    )
+                )
+
+                result = RecordingResponse.model_validate(
+                    recording
+                )
+
+            return result
+
+        except Exception:
+
+            # Compensating filesystem operation.
+
+            try:
+
+                self.storage.delete_upload(
+                    recording_id
+                )
+
+            except Exception:
+
+                logger.exception(
+                    "Failed to clean recording storage: %s",
+                    recording_id
+                )
+
+            raise
+
+    # =============================================
+    # RETRIEVE RECORDING
+    # =============================================
+
+    def get_recording(
+        self,
+        recording_id: str
+    ):
+
+        with self.uow_factory() as uow:
+
+            recording = uow.recordings.require(
+                recording_id
+            )
+
+            return RecordingResponse.model_validate(
+                recording
+            )
+
+    # =============================================
+    # LIST RECORDINGS
+    # =============================================
+
+    def list_recordings(
+        self,
+        project_id: str,
+        offset: int = 0,
+        limit: int = 20
+    ):
+
+        with self.uow_factory() as uow:
+
+            uow.projects.require(project_id)
+
+            recordings = (
+                uow.recordings.list_by_project(
+                    project_id=project_id,
+                    offset=offset,
+                    limit=limit
+                )
+            )
+
+            total = (
+                uow.recordings.count_by_project(
+                    project_id
+                )
+            )
+
+            items = [
+                RecordingResponse.model_validate(recording)
+                for recording in recordings
+            ]
+
+        return {
+            "items": items,
+            "total": total,
+            "offset": offset,
+            "limit": limit
+        }
+
+    # =============================================
+    # DOWNLOAD RECORDING
+    # =============================================
+
+    def get_download(
+        self,
+        recording_id: str
+    ):
+
+        with self.uow_factory() as uow:
+
+            recording = uow.recordings.require(
+                recording_id
+            )
+
+            filename = recording.original_filename
+
+            expected_path = Path(
+                recording.original_path
+            ).resolve()
+
+        try:
+
+            file_path = self.storage.get_file_path(
+                recording_id
+            )
+
+        except FileNotFoundError as exc:
+
+            raise LookupError(
+                "Original recording file not found."
+            ) from exc
+
+        if file_path.resolve() != expected_path:
+
+            raise RuntimeError(
+                "Recording storage metadata mismatch."
+            )
+
+        return {
+            "file_path": file_path,
+            "filename": filename
+        }
